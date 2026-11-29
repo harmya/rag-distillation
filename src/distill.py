@@ -9,7 +9,7 @@ from student import Student
 from teacher import Teacher
 import os
 
-def distillation_loop(teacher=None, student=None, dataloader=None, epochs=5, alpha=0.5, device=None):
+def distillation_loop(teacher=None, student=None, dataloader=None, optimizer=None, epochs=5, alpha=0.5, device=None):
     
     if teacher is None or student is None:
         raise ValueError("Teacher and student models must be provided.")
@@ -18,7 +18,8 @@ def distillation_loop(teacher=None, student=None, dataloader=None, epochs=5, alp
     if device is None:
         # runs on GPU if available
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    
+    if optimizer is None:
+        optimizer = Adam(student.parameters(), lr=5e-5)
     student.train()
     teacher.eval()
 
@@ -42,8 +43,8 @@ def distillation_loop(teacher=None, student=None, dataloader=None, epochs=5, alp
             hard_loss_start = hard_loss(student_start_logits, teacher_start_logits.argmax(dim=1))
             hard_loss_end = hard_loss(student_end_logits, teacher_end_logits.argmax(dim=1))
 
-            soft_loss_start = soft_loss(softmax(student_start_logits, dim=1), softmax(teacher_start_logits, dim=1))
-            soft_loss_end = soft_loss(softmax(student_end_logits, dim=1), softmax(teacher_end_logits, dim=1))
+            soft_loss_start = soft_loss(log_softmax(student_start_logits, dim=1), softmax(teacher_start_logits, dim=1))
+            soft_loss_end = soft_loss(log_softmax(student_end_logits, dim=1), softmax(teacher_end_logits, dim=1))
 
             loss = ((1 - alpha) * (hard_loss_start + hard_loss_end) + alpha * (soft_loss_start + soft_loss_end)) / 2
 
@@ -76,4 +77,4 @@ if __name__ == "__main__":
         teacher = nn.DataParallel(teacher)
     
     optimizer = Adam(student.parameters(), lr=5e-5)
-    distillation_loop(teacher, student, dataloader, epochs=100, alpha=0.4, device=device)
+    distillation_loop(teacher, student, dataloader, optimizer=optimizer, epochs=100, alpha=0.4, device=device)
